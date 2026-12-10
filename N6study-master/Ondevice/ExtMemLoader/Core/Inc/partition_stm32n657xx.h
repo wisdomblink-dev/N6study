@@ -403,11 +403,11 @@
 //   <o.27> EXTI7_IRQn          <0=> Secure state
 //   <o.28> EXTI8_IRQn          <0=> Secure state
 //   <o.29> EXTI9_IRQn          <0=> Secure state
-//   <o.30> EXTI10_IRQn         <0=> Secure state
+//   <o.30> EXTI10_IRQn         <1=> Non-Secure state
 //   <o.31> EXTI11_IRQn         <0=> Secure state
 */
 
-#define NVIC_INIT_ITNS0_VAL      0x00000000
+#define NVIC_INIT_ITNS0_VAL      0x40000000
 /*
 //   </e>
 */

@@ -206,6 +206,108 @@ static void NonSecure_Init(void)
   region.WriteWhitelist = RIF_CID_1;
   HAL_RIF_RISAF_ConfigBaseRegion(RISAF11, RISAF_REGION_1, &region);
 
+  /* The camera uses CID 1, the same permission as the CPU in PSRAM. */
+  __HAL_RCC_RIFSC_CLK_ENABLE();
+  const RIMC_MasterConfig_t camera_master = {
+    .MasterCID = RIF_CID_1,
+    .SecPriv = RIF_ATTRIBUTE_NSEC | RIF_ATTRIBUTE_NPRIV
+  };
+  HAL_RIF_RIMC_ConfigMasterAttributes(RIF_MASTER_INDEX_DCMIPP, &camera_master);
+  /* LTDC layer 1 reads its Non-secure framebuffer from the same PSRAM. */
+  HAL_RIF_RIMC_ConfigMasterAttributes(RIF_MASTER_INDEX_LTDC1, &camera_master);
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_LTDC, RIF_ATTRIBUTE_NSEC);
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_LTDCL1, RIF_ATTRIBUTE_NSEC);
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_DCMIPP, RIF_ATTRIBUTE_NSEC);
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_CSI, RIF_ATTRIBUTE_NSEC);
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_I2C1, RIF_ATTRIBUTE_NSEC);
+
+  RCC_PeriphCLKInitTypeDef camera_clocks = {0};
+  camera_clocks.PeriphClockSelection = RCC_PERIPHCLK_DCMIPP | RCC_PERIPHCLK_CSI |
+                                       RCC_PERIPHCLK_I2C1 | RCC_PERIPHCLK_LTDC;
+  camera_clocks.DcmippClockSelection = RCC_DCMIPPCLKSOURCE_IC17;
+  /* FSBL's PLL1 runs at 1600 MHz. DCMIPP gets 320 MHz, CSI gets 20 MHz. */
+  camera_clocks.ICSelection[RCC_IC17].ClockSelection = RCC_ICCLKSOURCE_PLL1;
+  camera_clocks.ICSelection[RCC_IC17].ClockDivider = 5;
+  camera_clocks.ICSelection[RCC_IC18].ClockSelection = RCC_ICCLKSOURCE_PLL1;
+  camera_clocks.ICSelection[RCC_IC18].ClockDivider = 80;
+  camera_clocks.I2c1ClockSelection = RCC_I2C1CLKSOURCE_HSI;
+  camera_clocks.LtdcClockSelection = RCC_LTDCCLKSOURCE_IC16;
+  camera_clocks.ICSelection[RCC_IC16].ClockSelection = RCC_ICCLKSOURCE_PLL1;
+  camera_clocks.ICSelection[RCC_IC16].ClockDivider = 64; /* 25 MHz pixel clock. */
+  if (HAL_RCCEx_PeriphCLKConfig(&camera_clocks) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  __HAL_RCC_GPIOC_CLK_ENABLE();
+  __HAL_RCC_GPIOD_CLK_ENABLE();
+  __HAL_RCC_GPIOH_CLK_ENABLE();
+  HAL_GPIO_ConfigPinAttributes(GPIOC, GPIO_PIN_1 | GPIO_PIN_8, GPIO_PIN_NSEC | GPIO_PIN_NPRIV);
+  HAL_GPIO_ConfigPinAttributes(GPIOD, GPIO_PIN_2, GPIO_PIN_NSEC | GPIO_PIN_NPRIV);
+  HAL_GPIO_ConfigPinAttributes(GPIOH, GPIO_PIN_9, GPIO_PIN_NSEC | GPIO_PIN_NPRIV);
+
+  const uint32_t lcd_pin_attributes = GPIO_PIN_NSEC | GPIO_PIN_NPRIV;
+  __HAL_RCC_GPIOA_CLK_ENABLE();
+  __HAL_RCC_GPIOB_CLK_ENABLE();
+  __HAL_RCC_GPIOE_CLK_ENABLE();
+  __HAL_RCC_GPIOG_CLK_ENABLE();
+  __HAL_RCC_GPIOQ_CLK_ENABLE();
+  HAL_GPIO_ConfigPinAttributes(GPIOA, GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_7 |
+                                    GPIO_PIN_8 | GPIO_PIN_15, lcd_pin_attributes);
+  HAL_GPIO_ConfigPinAttributes(GPIOB, GPIO_PIN_4 | GPIO_PIN_11 | GPIO_PIN_12 | GPIO_PIN_13 |
+                                    GPIO_PIN_14 | GPIO_PIN_15, lcd_pin_attributes);
+  HAL_GPIO_ConfigPinAttributes(GPIOD, GPIO_PIN_8, lcd_pin_attributes);
+  HAL_GPIO_ConfigPinAttributes(GPIOE, GPIO_PIN_11, lcd_pin_attributes);
+  HAL_GPIO_ConfigPinAttributes(GPIOG, GPIO_PIN_1 | GPIO_PIN_6 | GPIO_PIN_8 | GPIO_PIN_11 |
+                                    GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_15, lcd_pin_attributes);
+  HAL_GPIO_ConfigPinAttributes(GPIOH, GPIO_PIN_3 | GPIO_PIN_4 | GPIO_PIN_6, lcd_pin_attributes);
+  HAL_GPIO_ConfigPinAttributes(GPIOQ, GPIO_PIN_3 | GPIO_PIN_6, lcd_pin_attributes);
+  __HAL_RCC_LTDC_CLK_ENABLE();
+  __HAL_RCC_I2C1_CLK_ENABLE();
+  __HAL_RCC_DCMIPP_CLK_ENABLE();
+  __HAL_RCC_CSI_CLK_ENABLE();
+  __HAL_RCC_DCMIPP_FORCE_RESET();
+  __HAL_RCC_DCMIPP_RELEASE_RESET();
+  __HAL_RCC_CSI_FORCE_RESET();
+  __HAL_RCC_CSI_RELEASE_RESET();
+  NVIC_SetTargetState(DCMIPP_IRQn);
+  NVIC_SetTargetState(CSI_IRQn);
+
+  /* CN18 power and reference clocks are initialized in Secure state. */
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_OTG1HS, RIF_ATTRIBUTE_NSEC);
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_I2C2, RIF_ATTRIBUTE_NSEC);
+  HAL_GPIO_ConfigPinAttributes(GPIOA, GPIO_PIN_4, GPIO_PIN_NSEC | GPIO_PIN_NPRIV);
+  HAL_GPIO_ConfigPinAttributes(GPIOD, GPIO_PIN_4 | GPIO_PIN_10 | GPIO_PIN_14,
+                               GPIO_PIN_NSEC | GPIO_PIN_NPRIV);
+  RCC_PeriphCLKInitTypeDef usb_clocks = {
+    .PeriphClockSelection = RCC_PERIPHCLK_USBOTGHS1 | RCC_PERIPHCLK_USBPHY1 |
+                            RCC_PERIPHCLK_I2C2,
+    .UsbPhy1ClockSelection = RCC_USBPHY1CLKSOURCE_HSE_DIV2,
+    .UsbOtgHs1ClockSelection = RCC_USBOTGHS1CLKSOURCE_OTGPHY1,
+    .I2c2ClockSelection = RCC_I2C2CLKSOURCE_HSI
+  };
+  __HAL_RCC_SYSCFG_CLK_ENABLE();
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_RCC_I2C2_CLK_ENABLE();
+  HAL_PWREx_EnableVddUSB();
+  if (HAL_RCCEx_PeriphCLKConfig(&usb_clocks) == HAL_OK)
+  {
+    __HAL_RCC_USB1_OTG_HS_FORCE_RESET();
+    __HAL_RCC_USB1_OTG_HS_PHY_FORCE_RESET();
+    __HAL_RCC_USB1_OTG_HS_CLK_ENABLE();
+    __HAL_RCC_USB1_OTG_HS_PHY_CLK_ENABLE();
+    HAL_Delay(1U);
+    MODIFY_REG(USB1_HS_PHYC->USBPHYC_CR, USB_USBPHYC_CR_FSEL,
+               USB_USBPHYC_CR_OTGDISABLE0 | USB_USBPHYC_CR_FSEL_1 |
+               USB_USBPHYC_CR_CMN | USB_USBPHYC_CR_RETENABLEN1);
+    __HAL_RCC_USB1_OTG_HS_PHY_RELEASE_RESET();
+    HAL_Delay(1U);
+    __HAL_RCC_USB1_OTG_HS_RELEASE_RESET();
+  }
+  HAL_EXTI_ConfigLineAttributes(EXTI_LINE_10, EXTI_LINE_NSEC);
+  NVIC_SetTargetState(EXTI10_IRQn);
+  NVIC_SetTargetState(USB1_OTG_HS_IRQn);
+
 /* USER CODE END RIF_Init 1 */
 /* USER CODE BEGIN RIF_Init 2 */
 

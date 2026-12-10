@@ -94,6 +94,8 @@ Non-secure 앱이 PSRAM 시험 버퍼에 패턴을 쓰고 되읽는다.
 
 ## 재현 가능한 빌드
 
+카메라 캡처 검증 절차는 아래 [IMX335 카메라](#imx335-카메라)를 참고한다.
+
 
 Windows **PowerShell 7**, STM32 GNU 14.3.rel1, CubeProgrammer/Signing Tool 2.23.0을 사용한다.
 스크립트는 CubeIDE의 생성 makefile과 기존 Debug 객체를 사용하지 않고 모든 소스를 빌드한다.
@@ -254,6 +256,128 @@ Attach 상태에서 Restart/Reset을 사용하면 정상 부팅 상태를 잃을
 
 SRAM2를 NS로 전환한 뒤 FSBL의 Secure alias 심볼 조회값이 0으로 보일 수 있다.
 전체 상태값과 Fault 해석은 [BOOT_VALIDATION.md](BOOT_VALIDATION.md)를 참고한다.
+
+## IMX335 카메라
+
+기본 동봉 모듈(MB1854B/IMX335)을 CN14에 연결한다. 카메라를 연결할 때는 보드
+전원을 끈다. I2C1으로 센서를 확인한 후 CSI 두 레인으로 RAW10을 받는다.
+DCMIPP Pipe 1은 센서 전체의 2592×1944 RGGB RAW10을 하드웨어에서 RGB565로
+변환한다. 영상 중앙의 2560×1536 영역을 잘라 800×480으로 축소해 PSRAM의 LCD
+프레임버퍼에 연속 기록한다.
+
+카메라 코드는 Secure/Non-secure 앱에 있으므로 PSRAM을 검증한 FSBL이 보드에
+있다면 `01 Build and Verify`와 `02 Program Apps`로 업데이트한다.
+카메라 결과는 `Ondevice_FSBL NS Debug`의 Live Expressions에서 확인한다.
+
+| 표현식 | 결과 |
+| --- | --- |
+| `camera_status` | 5 스트리밍, 1 I2C 오류, 2 센서 초기화 오류, 3 CSI/DCMIPP 오류, 4 첫 프레임 대기, 6 프레임 시간 초과 |
+| `camera_frame_count` | Pipe 1 완료 프레임 수. 정상 스트리밍 중 계속 증가 |
+| `camera_isp_error` | 정상일 때 0. ST ISP 초기화 또는 영상 통계 처리 오류 |
+| `camera_gain_mdb`, `camera_exposure_us` | ISP가 센서에 적용한 게인(milli-dB)과 노출 시간(µs) |
+| `camera_sensor_id` | 정상 IMX335 ID는 0x00, 읽기 전에는 0xFFFFFFFF |
+| `camera_hal_error` | I2C/DCMIPP HAL 오류 비트. `0x8000`만 검출되면 프레임 수신을 계속 감시 |
+
+HAL과 IMX335 드라이버는 STM32CubeN6 V1.4.1이 지정한 소스에서 가져왔다.
+카메라의 RIF, 클럭, 핀 설정은 현재 앱 소스에 있으며 `.ioc`로 코드 재생성 시
+HAL 모듈 설정과 Eclipse 소스 링크를 확인해야 한다.
+
+## Non-secure FreeRTOS
+
+`AppliNonSecure/Middlewares/FreeRTOS`에는 FreeRTOS Kernel V11.3.1과 GCC Cortex-M55
+Non-secure 포트가 있다. Secure 앱과 FSBL이 초기화를 마친 뒤 Non-secure 앱에서
+스케줄러를 시작한다. HAL과 FreeRTOS가 Non-secure SysTick 1 ms를 공유한다.
+Secure Gateway를 사용하는 시스템 클럭 초기화는 스케줄러 시작 전에 완료한다.
+
+스케줄러는 LED2 태스크와 카메라 태스크를 실행한다. 두 태스크의 스택과 TCB는
+내부 SRAM에 정적으로 할당한다. 정상 실행 시 `nonsecure_boot_counter`는 LED2가
+전환될 때마다 1씩 증가하며, `rtos_stack_overflow`는 0이다. 카메라 검증값은
+`camera_status=5`이며 `camera_frame_count`는 계속 증가한다.
+
+빌드와 기록에는 기존 `01 Build and Verify` 및 `02 Program Apps`를 사용한다.
+RTOS는 소스와 빌드 설정에 연결되어 있다. CubeMX 재생성본을 적용할 때는
+`stm32n6xx_it.c`의 SVC/PendSV 정의가 FreeRTOS 포트와 중복되지 않는지와
+`.cproject`의 RTOS 소스 및 include 경로를 확인한다.
+
+## 기본 LCD
+
+MB1860의 RK050HR18C 패널은 800×480 병렬 RGB LCD다. `Ondevice.ioc`에는
+LTDC의 RGB565 모드, 픽셀 클럭 25 MHz, AppNS의 `LTDC_L1` 배정이 들어 있다.
+CubeMX의 생성 결과에서 LTDC 타이밍과 핀 초기화를 가져왔고, Secure의 클럭/RIF
+설정 및 Non-secure의 PSRAM 프레임버퍼를 연결했다.
+
+앱 기록 후 정상 부트(`BOOT0=L / BOOT1=L`)에서 카메라 프리뷰가 자동으로 시작된다.
+영상은 물체의 비율을 유지하며 800×480 LCD 전체에 표시된다. 센서 전체 영상에서
+위아래 204줄씩, 좌우 16픽셀씩 잘린다.
+DCMIPP와 LTDC가 PSRAM 프레임버퍼 하나를 공유하므로 빠른 움직임에서 화면이 갈라져
+보일 수 있다. 자동 노출과 자동 화이트밸런스는 카메라 태스크에서 실행되는 ST ISP
+미들웨어가 제어한다. STM32CubeN6 v1.4.1의 연속 캡처 예제에 포함된 IMX335 E27
+프로파일과 같은 릴리스의 ISP 미들웨어([b0220e2](https://github.com/STMicroelectronics/stm32-mw-isp/tree/b0220e22ef5e9ce1a4e4896cdd45981797345cc9))를 사용한다.
+LCD에서 관찰한 황색 편향을 줄이기 위해 6650 K 주광 프로파일의 청색 게인을 기본값보다 5% 높였다.
+
+디버거가 실행 중일 때 Live Expressions에서 `camera_wb_kelvin`을 2810, 4015 또는
+6650으로 쓰면 수동 화이트밸런스 프리셋을 적용하고, 0으로 쓰면 자동 화이트밸런스로 복귀한다.
+수동 모드에서 `camera_wb_blue_percent`(70~150)를 조정한다. 100은 해당 프리셋의
+기준 게인이다. `camera_wb_status=0`이면 요청을 처리했다. 자동 노출은 계속 동작한다.
+디버거에서 바꾼 값은 재부팅하면 기본값으로 돌아간다.
+
+CubeMX 설정은 이 프로젝트 루트의 `Ondevice.ioc` 한 파일에서 관리한다.
+코드 생성 전후에는 변경분을 검토한다. LTDC의 클럭 설정과 프레임버퍼 주소는
+Secure의 IC16 설정 및 `LcdTest_Framebuffer()`에 맞춰 연결한다.
+카메라 CSI/DCMIPP/I2C1, PSRAM 메모리 매핑, FreeRTOS 포트는 소스와 빌드
+설정으로 통합되어 있으므로 재생성 전 소스 변경을 Git에 보존한다.
+재생성 후에는 FSBL의 XSPI 초기화, DCMIPP HAL 파일과 모듈 설정, FreeRTOS의
+SVC/PendSV 핸들러, Secure RIF/클럭 설정 및 LTDC의 PSRAM 프레임버퍼 주소를
+확인하고 `01 Build and Verify`를 실행한다. CN18 USB CDC는 별도 태스크에서 초기화한다. 코드 생성 시 Secure USB 클럭/PHY,
+TCPP 제어, I2C2 클럭 및 USB IRQ를 함께 검토한다.
+
+## USB CDC로 카메라 프레임 저장
+
+`L/H`에서 `02 Program Apps`로 기록하고 `L/L`로 부팅한다. CN6 ST-LINK 전원 연결을
+유지하고 CN18을 데이터 가능한 USB 케이블로 PC에 연결한다. 장치 관리자 또는
+`python -m serial.tools.list_ports`에서 CN18을 연결할 때 추가된 COM 포트를 확인한다.
+
+```powershell
+python -m pip install pyserial
+python Tools/Capture-UsbFrame.py COM12 Build/capture-001.png
+```
+
+PC는 `CAPTURE\n`을 전송하고, 보드는 Pipe 2에서 800×480 RGB565 한 장을 별도
+PSRAM 버퍼에 캡처한다. 응답은 `ODF1`, 너비/높이(각 uint16), 데이터 길이와
+프레임 번호(각 uint32)로 구성된 16바이트 little-endian 헤더와 RGB565 데이터다.
+데이터 길이 0은 촬영 실패를 뜻한다. LCD는 Pipe 1이 계속 갱신한다.
+
+CN18은 독립 전원으로 동작하는 USB 데이터 장치로만 사용한다. TCPP03은 Hibernate에서
+Sink 종단을 유지하고 VBUS 전원 경로를 열어 둔다. USB 연결 여부는 TCPP03의 I2C
+상태 레지스터로 확인하므로 UCPD 협상 및 ADC2 샘플링은 사용하지 않는다.
+CDC 스택은 [ST Classic USB Device](https://github.com/STMicroelectronics/stm32-mw-usb-device/tree/947131e000d1ecebc260f22010fa75486c50b423)를 사용하며,
+USB 식별자는 ST CDC 평가용 VID/PID다.
+
+`usb_capture_status`는 1이면 TCPP I2C 연결 재시도, 2는 VBUS 대기, 3은 USB 초기화
+실패, 4는 PC 구성 대기, 5는 CDC 구성 완료다. `usb_capture_frames`는 완료 전송 수,
+`usb_capture_tcpp_flags`는 마지막으로 읽은 TCPP 상태다.
+
+## PC에서 카메라 프레임 확인
+
+기존 디버깅을 종료하고 BOOT0=L / BOOT1=H에서 전원을 다시 켠 뒤
+`Ondevice_FSBL NS Debug`로 연결한다. 보드 NOR에 기록한 앱과 일치하는 NS ELF를
+사용한다. Resume하여 프리뷰가 표시되면 Suspend한 뒤 GDB 콘솔에서 아래 명령으로
+LCD의 RGB565 버퍼를 읽는다. `C:/.../Build/frame.rgb565`는 실제 저장 경로로 바꾼다.
+정상 부트(L/L)에서 Attach가 되는 경우에는 같은 덤프 명령을 사용할 수 있다.
+
+```gdb
+dump binary memory C:/.../Build/frame.rgb565 (&'lcd_test.c'::framebuffer) (&'lcd_test.c'::framebuffer + 1)
+```
+
+Resume한 뒤 프로젝트 루트에서 변환한다.
+
+```powershell
+python Tools/Convert-LcdFrame.py Build/frame.rgb565 Build/frame.png
+```
+
+LCD에 표시되는 800×480 프리뷰를 가져오는 진단용 절차다. 추론 입력 텐서는
+모델과 Pipe 2를 연결한 뒤 별도로 덤프한다. CPU를 일시 중지해도 DCMIPP는
+버퍼를 갱신할 수 있으므로 정지한 피사체로 확인한다.
 
 ## 테스트·커밋 기준
 

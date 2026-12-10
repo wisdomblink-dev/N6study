@@ -34,6 +34,18 @@ foreach ($project in $projects) {
     $includes = @("$root/Core/Inc","$ProjectRoot/Secure_nsclib",
         "$ProjectRoot/Drivers/STM32N6xx_HAL_Driver/Inc", "$ProjectRoot/Drivers/STM32N6xx_HAL_Driver/Inc/Legacy",
         "$ProjectRoot/Drivers/CMSIS/Device/ST/STM32N6xx/Include","$ProjectRoot/Drivers/CMSIS/Include")
+    if ($project.kind -eq 'NonSecure') {
+        $kernel = "$root/Middlewares/FreeRTOS/Source"
+        $port = "$kernel/portable/GCC/ARM_CM55_NTZ/non_secure"
+        $sources += @("$kernel/tasks.c", "$kernel/list.c", "$port/port.c", "$port/portasm.c")
+        $includes += @("$kernel/include", $port)
+        $isp = "$root/Middlewares/STM32_ISP_Library"
+        $sources += @((Get-ChildItem "$isp/isp/Src" -Filter '*.c' | Sort-Object Name).FullName)
+        $includes += @("$isp/isp/Inc", "$isp/evision/Inc")
+        $usb = "$root/Middlewares/STM32_USB_Device"
+        $sources += @((Get-ChildItem "$usb/Core/Src","$usb/Class/CDC/Src" -Filter '*.c' | Sort-Object Name).FullName)
+        $includes += @("$usb/Core/Inc", "$usb/Class/CDC/Inc")
+    }
     $objects = @()
     foreach ($source in $sources) {
         if (-not (Test-Path $source)) { throw "Missing source: $source" }
@@ -57,6 +69,7 @@ foreach ($project in $projects) {
         $arguments += @('-Wl,--cmse-implib',"-Wl,--out-implib=$out/secure_nsclib.o")
     } else {
         $arguments += Join-Path $output 'AppliSecure/secure_nsclib.o'
+        $arguments += @("$isp/evision/Lib/libn6-evision-st-ae_gcc.a", "$isp/evision/Lib/libn6-evision-awb_gcc.a")
     }
     $arguments += @('-Wl,--start-group','-lc','-lm','-Wl,--end-group')
     Invoke-Native $gcc $arguments

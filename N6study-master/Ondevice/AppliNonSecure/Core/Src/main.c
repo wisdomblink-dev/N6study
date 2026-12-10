@@ -18,9 +18,16 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "adc.h"
+#include "i2c.h"
+#include "ltdc.h"
+#include "ucpd.h"
+#include "usb_otg.h"
+#include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "app_rtos.h"
 
 /* USER CODE END Includes */
 
@@ -101,8 +108,7 @@ int main(void)
     }
   }
   psram_test_passed = 1U;
-
-  uint32_t heartbeat_tick = HAL_GetTick();
+  AppRtos_Start();
 
   /* USER CODE END 2 */
 
@@ -110,14 +116,6 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    nonsecure_boot_counter++;
-    /* LED2 toggles only after non-secure startup and HAL_Init succeeded. */
-    uint32_t now = HAL_GetTick();
-    if ((uint32_t)(now - heartbeat_tick) >= 1000U)
-    {
-      heartbeat_tick = now;
-      HAL_GPIO_TogglePin(GPIOG, GPIO_PIN_10);
-    }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */

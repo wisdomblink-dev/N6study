@@ -20,12 +20,12 @@
 #include "main.h"
 #include "gpio.h"
 #include "xspi.h"
-#include "nor_flash.h"
-#include "fsbl_app.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 
+#include "nor_flash.h"
+#include "fsbl_app.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/

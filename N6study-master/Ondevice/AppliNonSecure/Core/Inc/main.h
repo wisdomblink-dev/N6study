@@ -29,7 +29,18 @@ extern "C" {
 /* Includes ------------------------------------------------------------------*/
 #include "stm32n6xx_hal.h"
 
+#include "stm32n6xx_ll_ucpd.h"
+#include "stm32n6xx_ll_bus.h"
+#include "stm32n6xx_ll_cortex.h"
+#include "stm32n6xx_ll_rcc.h"
+#include "stm32n6xx_ll_system.h"
+#include "stm32n6xx_ll_utils.h"
+#include "stm32n6xx_ll_pwr.h"
+#include "stm32n6xx_ll_gpio.h"
+#include "stm32n6xx_ll_dma.h"
+
 #include "secure_nsc.h" /* For export Non-secure callable APIs */
+#include "stm32n6xx_ll_exti.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -59,6 +70,10 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define LCD_BL_CTRL_Pin GPIO_PIN_6
+#define LCD_BL_CTRL_GPIO_Port GPIOQ
+#define LCD_ONOFF_Pin GPIO_PIN_3
+#define LCD_ONOFF_GPIO_Port GPIOQ
 
 /* USER CODE BEGIN Private defines */
 

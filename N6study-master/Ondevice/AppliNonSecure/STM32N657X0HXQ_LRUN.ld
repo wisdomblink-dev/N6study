@@ -187,7 +187,8 @@ SECTIONS
   .psram (NOLOAD) :
   {
     . = ALIGN(32);
-    *(.psram .psram.*)
+    *(.psram)
+    *(.psram.*)
   } >PSRAM
 
   /DISCARD/ :
