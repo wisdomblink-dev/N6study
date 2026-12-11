@@ -1,0 +1,3 @@
+Set-Location 'C:\Users\wbeet\Desktop\Project\ST\N6study-master\N6study-master\Ondevice'
+python .\Tools\Capture-UsbFrame.py COM4 .\Build\data\data_model1\capture.png
+Invoke-Item .\Build\capture-003.png

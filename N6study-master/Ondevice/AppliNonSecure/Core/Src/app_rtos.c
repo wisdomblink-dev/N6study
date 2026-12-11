@@ -48,13 +48,33 @@ static void CameraTask(void *argument)
 
 void AppRtos_Start(void)
 {
-  configASSERT(xTaskCreateStatic(HeartbeatTask, "Heartbeat", 256U, NULL,
-                                 1U, heartbeat_stack, &heartbeat_task) != NULL);
-  configASSERT(xTaskCreateStatic(CameraTask, "Camera", sizeof(camera_stack) / sizeof(camera_stack[0]), NULL,
-                                 1U, camera_stack, &camera_task) != NULL);
-  configASSERT(xTaskCreateStatic(UsbCaptureTask, "USB Capture",
-                                 sizeof(usb_capture_stack) / sizeof(usb_capture_stack[0]),
-                                 NULL, 1U, usb_capture_stack, &usb_capture_task) != NULL);
+  TaskHandle_t handle = xTaskCreateStatic(
+    HeartbeatTask, "Heartbeat", sizeof(heartbeat_stack) / sizeof(heartbeat_stack[0]),
+    NULL, 1U, heartbeat_stack, &heartbeat_task);
+  if (handle == NULL)
+  {
+    Error_Handler();
+    return;
+  }
+
+  handle = xTaskCreateStatic(
+    CameraTask, "Camera", sizeof(camera_stack) / sizeof(camera_stack[0]),
+    NULL, 1U, camera_stack, &camera_task);
+  if (handle == NULL)
+  {
+    Error_Handler();
+    return;
+  }
+
+  handle = xTaskCreateStatic(
+    UsbCaptureTask, "USB Capture", sizeof(usb_capture_stack) / sizeof(usb_capture_stack[0]),
+    NULL, 1U, usb_capture_stack, &usb_capture_task);
+  if (handle == NULL)
+  {
+    Error_Handler();
+    return;
+  }
+
   vTaskStartScheduler();
   Error_Handler();
 }

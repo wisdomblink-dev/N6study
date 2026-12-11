@@ -339,8 +339,10 @@ TCPP 제어, I2C2 클럭 및 USB IRQ를 함께 검토한다.
 
 ```powershell
 python -m pip install pyserial
-python Tools/Capture-UsbFrame.py COM12 Build/capture-001.png
+python Tools/Capture-UsbFrame.py COM12 Build/capture.png
 ```
+
+같은 명령을 반복하면 `capture(0).png`, `capture(1).png`처럼 저장한다.
 
 PC는 `CAPTURE\n`을 전송하고, 보드는 Pipe 2에서 800×480 RGB565 한 장을 별도
 PSRAM 버퍼에 캡처한다. 응답은 `ODF1`, 너비/높이(각 uint16), 데이터 길이와
