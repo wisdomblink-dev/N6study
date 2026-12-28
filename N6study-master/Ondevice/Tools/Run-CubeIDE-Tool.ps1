@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('BuildAndTest', 'ProgramApps', 'ProgramPlan', 'ValidateBundle')]
+    [ValidateSet('BuildAndTest', 'ProgramApps', 'ProgramPlan', 'ValidateBundle', 'BuildDetector', 'ProgramDetector')]
     [string]$Action
 )
 Set-StrictMode -Version Latest
@@ -16,7 +16,16 @@ try {
     $transcribing = $true
     Write-Host "Log: $logPath"
     $bundlePath = Join-Path $PSScriptRoot '../Build/bundle'
+    $detectorBundle = Join-Path $PSScriptRoot '../Build/detector-bundle'
     switch ($Action) {
+        'BuildDetector' {
+            & "$PSScriptRoot/Build-Firmware.ps1" -Detector
+            & "$PSScriptRoot/Test-Firmware.ps1" -Bundle $detectorBundle
+            Write-Host 'SUCCESS: detector build and package tests passed.'
+        }
+        'ProgramDetector' {
+            & "$PSScriptRoot/Program-Firmware.ps1" -Bundle $detectorBundle
+        }
         'BuildAndTest' {
             & "$PSScriptRoot/Build-Firmware.ps1"
             & "$PSScriptRoot/Test-Firmware.ps1" -Bundle $bundlePath

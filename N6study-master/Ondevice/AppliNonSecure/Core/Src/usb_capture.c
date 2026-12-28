@@ -22,6 +22,12 @@ volatile uint32_t usb_capture_tcpp_flags;
 static USBD_HandleTypeDef usb_device;
 static volatile bool cdc_configured;
 static volatile bool capture_requested;
+#ifdef ONDEVICE_DETECTOR
+#include "detector.h"
+#include <stdio.h>
+static volatile bool detector_status_requested;
+static uint32_t detector_request_index;
+#endif
 static volatile bool tx_complete;
 static uint32_t request_index;
 static uint8_t receive_buffer[CDC_DATA_HS_OUT_PACKET_SIZE] __attribute__((aligned(4)));
@@ -127,6 +133,21 @@ static int8_t CdcReceive(uint8_t *buffer, uint32_t *length)
   for (uint32_t i = 0; i < *length; ++i)
   {
     const uint8_t byte = buffer[i];
+#ifdef ONDEVICE_DETECTOR
+    static const uint8_t status_request[] = "DETECT";
+    const uint32_t status_size = sizeof(status_request) - 1U;
+    if (byte == '\n')
+    {
+      if (detector_request_index == status_size) detector_status_requested = true;
+      detector_request_index = 0U;
+    }
+    else if (byte != '\r')
+    {
+      detector_request_index = detector_request_index < status_size &&
+                               byte == status_request[detector_request_index] ?
+                               detector_request_index + 1U : UINT32_MAX;
+    }
+#endif
     if (byte == '\n')
     {
       if (request_index == request_size)
@@ -210,6 +231,7 @@ static bool SendCapture(void)
       header.payload_bytes = sizeof(snapshot);
       header.sequence++;
     }
+    CameraCapture_ReleaseSnapshot();
   }
   if (!Send((uint8_t *)&header, sizeof(header)))
   {
@@ -282,7 +304,27 @@ void UsbCaptureTask(void *argument)
     taskENTER_CRITICAL();
     bool requested = capture_requested;
     capture_requested = false;
+#ifdef ONDEVICE_DETECTOR
+    bool status_requested = detector_status_requested;
+    detector_status_requested = false;
+#endif
     taskEXIT_CRITICAL();
+#ifdef ONDEVICE_DETECTOR
+    if (status_requested && cdc_configured)
+    {
+      static char reply[144];
+      int length = snprintf(reply, sizeof(reply),
+          "DET state=%lu frames=%lu boxes=%lu ms=%lu hand=%lu pcb=%lu lcd=%lu\n",
+          (unsigned long)detector_status, (unsigned long)detector_frame_count,
+          (unsigned long)detector_box_count, (unsigned long)detector_inference_ms,
+          (unsigned long)detector_hand_score_milli, (unsigned long)detector_board_score_milli,
+          (unsigned long)detector_overlay_status);
+      if (length > 0 && (size_t)length < sizeof(reply))
+      {
+        (void)Send((uint8_t *)reply, (uint32_t)length);
+      }
+    }
+#endif
     if (started && requested && cdc_configured && !SendCapture())
     {
       USBD_Stop(&usb_device);

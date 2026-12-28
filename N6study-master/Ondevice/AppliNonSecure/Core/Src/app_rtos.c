@@ -2,6 +2,7 @@
 #include "camera_capture.h"
 #include "lcd_test.h"
 #include "usb_capture.h"
+#include "detector.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -15,6 +16,11 @@ static StackType_t camera_stack[3072];
 
 static StaticTask_t usb_capture_task;
 static StackType_t usb_capture_stack[1024];
+
+#ifdef ONDEVICE_DETECTOR
+static StaticTask_t detector_task;
+static StackType_t detector_stack[4096];
+#endif
 
 void FreeRTOS_SysTick_Handler(void);
 
@@ -74,6 +80,17 @@ void AppRtos_Start(void)
     Error_Handler();
     return;
   }
+
+#ifdef ONDEVICE_DETECTOR
+  handle = xTaskCreateStatic(
+    DetectorTask, "Detector", sizeof(detector_stack) / sizeof(detector_stack[0]),
+    NULL, 1U, detector_stack, &detector_task);
+  if (handle == NULL)
+  {
+    Error_Handler();
+    return;
+  }
+#endif
 
   vTaskStartScheduler();
   Error_Handler();

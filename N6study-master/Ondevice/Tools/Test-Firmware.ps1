@@ -3,7 +3,7 @@ param([string]$Bundle)
 . "$PSScriptRoot/Firmware.Common.ps1"
 if (-not $Bundle) { $Bundle = Join-Path $ProjectRoot 'Firmware/baseline' }
 $manifest = Read-ValidatedBundle $Bundle
-Write-Host 'PASS: three images, headers, memory bounds, payload checksums and SHA256.'
+Write-Host 'PASS: bundle images, memory bounds, payload checksums and SHA256.'
 $testRoot = Join-Path $ProjectRoot ('Build/tests/package-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $testRoot | Out-Null
 foreach ($image in $manifest.images) { Copy-Item -LiteralPath (Join-Path $Bundle $image.file) -Destination $testRoot }

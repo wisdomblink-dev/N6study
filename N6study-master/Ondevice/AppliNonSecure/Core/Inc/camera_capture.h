@@ -12,5 +12,6 @@ bool CameraCapture_Poll(void);
 
 bool CameraCapture_RequestSnapshot(uint16_t *destination);
 bool CameraCapture_SnapshotReady(void);
+void CameraCapture_ReleaseSnapshot(void);
 
 #endif

@@ -213,6 +213,31 @@ static void NonSecure_Init(void)
     .SecPriv = RIF_ATTRIBUTE_NSEC | RIF_ATTRIBUTE_NPRIV
   };
   HAL_RIF_RIMC_ConfigMasterAttributes(RIF_MASTER_INDEX_DCMIPP, &camera_master);
+#ifdef ONDEVICE_DETECTOR
+  /* Match the non-secure address ranges in the generated detector memory pool. */
+  SAU->RNR = 4U;
+  SAU->RBAR = 0x24200000U & SAU_RBAR_BADDR_Msk;
+  SAU->RLAR = (0x243BFFFFU & SAU_RLAR_LADDR_Msk) | SAU_RLAR_ENABLE_Msk;
+  SAU->RNR = 5U;
+  SAU->RBAR = 0x70380000U & SAU_RBAR_BADDR_Msk;
+  SAU->RLAR = (0x7077FFFFU & SAU_RLAR_LADDR_Msk) | SAU_RLAR_ENABLE_Msk;
+  __DSB();
+  __ISB();
+  __HAL_RCC_AXISRAM3_MEM_CLK_ENABLE();
+  __HAL_RCC_AXISRAM4_MEM_CLK_ENABLE();
+  __HAL_RCC_AXISRAM5_MEM_CLK_ENABLE();
+  __HAL_RCC_AXISRAM6_MEM_CLK_ENABLE();
+  region.EndAddress = 0x001BFFFFU;
+  HAL_RIF_RISAF_ConfigBaseRegion(RISAF6, RISAF_REGION_1, &region);
+  HAL_RIF_RIMC_ConfigMasterAttributes(RIF_MASTER_INDEX_NPU, &camera_master);
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_NPU, RIF_ATTRIBUTE_NSEC);
+  __HAL_RCC_NPU_CLK_ENABLE();
+  __HAL_RCC_NPU_FORCE_RESET();
+  __HAL_RCC_NPU_RELEASE_RESET();
+  NVIC_SetTargetState(NPU0_IRQn);
+  HAL_RIF_RIMC_ConfigMasterAttributes(RIF_MASTER_INDEX_LTDC2, &camera_master);
+  HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_LTDCL2, RIF_ATTRIBUTE_NSEC);
+#endif
   /* LTDC layer 1 reads its Non-secure framebuffer from the same PSRAM. */
   HAL_RIF_RIMC_ConfigMasterAttributes(RIF_MASTER_INDEX_LTDC1, &camera_master);
   HAL_RIF_RISC_SetSlaveSecureAttributes(RIF_RISC_PERIPH_INDEX_LTDC, RIF_ATTRIBUTE_NSEC);

@@ -74,17 +74,34 @@ function Get-ImageInfo([string]$Path, [string]$Kind) {
     }
 }
 
+function Get-DetectorWeightsInfo([string]$Path) {
+    $item = Get-Item -LiteralPath $Path
+    if ($item.Length -le 0 -or $item.Length -gt 0x400000) { throw "Invalid detector weights length: $Path" }
+    return [ordered]@{
+        kind='DetectorWeights'; file=$item.Name; address='0x70380000'
+        size=$item.Length; sha256=(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    }
+}
+
 function Read-ValidatedBundle([string]$Directory) {
     $directoryPath = [IO.Path]::GetFullPath($Directory)
     $manifest = Get-Content -LiteralPath (Join-Path $directoryPath 'manifest.json') -Raw | ConvertFrom-Json
-    if ($manifest.schema -ne 1 -or @($manifest.images).Count -ne 3) { throw 'Invalid bundle schema.' }
+    if ($manifest.schema -ne 1 -or @($manifest.images).Count -notin @(3,4)) { throw 'Invalid bundle schema.' }
     $expected = @{ FSBL='0x70000000'; Secure='0x70100000'; NonSecure='0x70180000' }
+    if (@($manifest.images).Count -eq 4) { $expected.DetectorWeights = '0x70380000' }
     $seen = @{}
     foreach ($entry in $manifest.images) {
         if (-not $expected.ContainsKey($entry.kind) -or $seen.ContainsKey($entry.kind) -or
             $entry.address -ne $expected[$entry.kind] -or
             $entry.file -ne [IO.Path]::GetFileName($entry.file)) { throw 'Invalid image kind, file or Flash address.' }
         $seen[$entry.kind] = $true
+        if ($entry.kind -eq 'DetectorWeights') {
+            $weights = Get-DetectorWeightsInfo (Join-Path $directoryPath $entry.file)
+            if ($weights.sha256 -ne $entry.sha256 -or $weights.size -ne $entry.size) {
+                throw "Detector weights hash/size mismatch: $($entry.file)"
+            }
+            continue
+        }
         $info = Get-ImageInfo (Join-Path $directoryPath $entry.file) $entry.kind
         if ($info.sha256 -ne $entry.sha256 -or $info.size -ne $entry.size -or
             $info.msp -ne $entry.msp -or $info.reset -ne $entry.reset) { throw "Bundle hash/metadata mismatch: $($entry.kind)" }

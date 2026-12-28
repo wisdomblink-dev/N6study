@@ -4,6 +4,8 @@
 #include "isp_services.h"
 #include "imx335_E27_isp_param_conf.h"
 #include <string.h>
+#include "FreeRTOS.h"
+#include "task.h"
 #include "../../../Drivers/BSP/Components/imx335/imx335.h"
 
 enum {
@@ -40,6 +42,7 @@ static IMX335_Object_t camera_sensor;
 static ISP_HandleTypeDef camera_isp;
 static volatile bool isp_running;
 static volatile bool snapshot_complete;
+static bool snapshot_reserved;
 static bool snapshot_pipe_ready;
 static volatile bool frame_error;
 static uint32_t last_frame_count;
@@ -357,14 +360,36 @@ bool CameraCapture_RequestSnapshot(uint16_t *destination)
   {
     return false;
   }
+  taskENTER_CRITICAL();
+  bool acquired = !snapshot_reserved;
+  if (acquired) snapshot_reserved = true;
+  taskEXIT_CRITICAL();
+  if (!acquired) return false;
+
   snapshot_complete = false;
-  return HAL_DCMIPP_CSI_PIPE_Start(&camera_dcmipp, DCMIPP_PIPE2, DCMIPP_VIRTUAL_CHANNEL0,
-                                  (uint32_t)destination, DCMIPP_MODE_SNAPSHOT) == HAL_OK;
+  if (HAL_DCMIPP_CSI_PIPE_Start(&camera_dcmipp, DCMIPP_PIPE2, DCMIPP_VIRTUAL_CHANNEL0,
+                               (uint32_t)destination, DCMIPP_MODE_SNAPSHOT) != HAL_OK)
+  {
+    CameraCapture_ReleaseSnapshot();
+    return false;
+  }
+  return true;
 }
 
 bool CameraCapture_SnapshotReady(void)
 {
   return snapshot_complete;
+}
+
+void CameraCapture_ReleaseSnapshot(void)
+{
+  if (!snapshot_complete)
+  {
+    (void)HAL_DCMIPP_CSI_PIPE_Stop(&camera_dcmipp, DCMIPP_PIPE2, DCMIPP_VIRTUAL_CHANNEL0);
+  }
+  taskENTER_CRITICAL();
+  snapshot_reserved = false;
+  taskEXIT_CRITICAL();
 }
 
 void DCMIPP_IRQHandler(void)

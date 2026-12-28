@@ -1,11 +1,19 @@
 [CmdletBinding()]
-param([string]$ToolchainBin, [string]$ProgrammerBin)
+param([string]$ToolchainBin, [string]$ProgrammerBin, [switch]$Detector, [string]$EdgeAiRoot = "C:/ST/STEdgeAI/4.1")
 . "$PSScriptRoot/Firmware.Common.ps1"
 $ToolchainBin = Find-ArmToolchain $ToolchainBin
 $ProgrammerBin = Find-Programmer $ProgrammerBin 'STM32_SigningTool_CLI.exe'
 $gcc = Join-Path $ToolchainBin 'arm-none-eabi-gcc.exe'
 $output = Join-Path $ProjectRoot 'Build/Debug'
 $bundle = Join-Path $ProjectRoot 'Build/bundle'
+if ($Detector) {
+    $output = Join-Path $ProjectRoot 'Build/DetectorDebug'
+    $bundle = Join-Path $ProjectRoot 'Build/detector-bundle'
+    $network = Join-Path $ProjectRoot 'Build/hand_motor_v1/st-ns-generated'
+    $runtime = Join-Path $EdgeAiRoot 'Middlewares/ST/AI'
+    $aton = "$runtime/Npu/ll_aton"
+    $devices = "$runtime/Npu/Devices/STM32N6xx"
+}
 New-Item -ItemType Directory -Force $bundle | Out-Null
 # A failed rebuild must not leave an apparently complete deployment package.
 $manifestPath = Join-Path $bundle 'manifest.json'
@@ -31,10 +39,21 @@ foreach ($project in $projects) {
     $flags = @('-mcpu=cortex-m55','-mfpu=fpv5-d16','-mfloat-abi=hard','-mthumb',
         '-g3','-O0','-DDEBUG','-DUSE_HAL_DRIVER','-DSTM32N657xx','-ffunction-sections','-fdata-sections')
     if ($project.kind -ne 'NonSecure') { $flags += '-mcmse' }
+    if ($Detector) { $flags += '-DONDEVICE_DETECTOR' }
     $includes = @("$root/Core/Inc","$ProjectRoot/Secure_nsclib",
         "$ProjectRoot/Drivers/STM32N6xx_HAL_Driver/Inc", "$ProjectRoot/Drivers/STM32N6xx_HAL_Driver/Inc/Legacy",
         "$ProjectRoot/Drivers/CMSIS/Device/ST/STM32N6xx/Include","$ProjectRoot/Drivers/CMSIS/Include")
     if ($project.kind -eq 'NonSecure') {
+        if ($Detector) {
+            $flags += @('-Os','-DLL_ATON_PLATFORM=LL_ATON_PLAT_STM32N6',
+                '-DLL_ATON_OSAL=LL_ATON_OSAL_BARE_METAL','-DLL_ATON_RT_MODE=LL_ATON_RT_ASYNC',
+                '-DLL_ATON_SW_FALLBACK')
+            $includes += @($network, $aton, $devices, "$runtime/Inc")
+            $sources += @("$network/network.c", "$network/stai_network.c", "$devices/mcu_cache.c")
+            $sources += @((Get-ChildItem $aton -Filter '*.c' | Where-Object {
+                $_.Name -notmatch 'osal_|reloc_|profiler|rt_main|dbgtrc'
+            }).FullName)
+        }
         $kernel = "$root/Middlewares/FreeRTOS/Source"
         $port = "$kernel/portable/GCC/ARM_CM55_NTZ/non_secure"
         $sources += @("$kernel/tasks.c", "$kernel/list.c", "$port/port.c", "$port/portasm.c")
@@ -68,6 +87,9 @@ foreach ($project in $projects) {
     if ($project.kind -ne 'NonSecure') {
         $arguments += @('-Wl,--cmse-implib',"-Wl,--out-implib=$out/secure_nsclib.o")
     } else {
+        if ($Detector) {
+            $arguments += @("-Wl,--wrap=__assert_func", "$runtime/Lib/GCC/ARMCortexM55/NetworkRuntime1210_CM55_GCC.a")
+        }
         $arguments += Join-Path $output 'AppliSecure/secure_nsclib.o'
         $arguments += @("$isp/evision/Lib/libn6-evision-st-ae_gcc.a", "$isp/evision/Lib/libn6-evision-awb_gcc.a")
     }
@@ -95,6 +117,11 @@ foreach ($line in $secureSymbols) {
         $used = @($nsSymbols | Where-Object { $_ -match ('\s' + [regex]::Escape($name) + '$') })
         if ($used.Count -gt 0 -and $actual.Count -ne 1) { throw "Secure import mismatch: $name" }
     }
+}
+if ($Detector) {
+    $weights = Join-Path $bundle 'detector-weights.bin'
+    Copy-Item -LiteralPath "$network/network_atonbuf.xSPI2.raw" -Destination $weights -Force
+    $images += Get-DetectorWeightsInfo $weights
 }
 $manifest = [ordered]@{schema=1; provenance='built-from-source'; toolchain=(& $gcc -dumpfullversion); images=$images}
 $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding utf8

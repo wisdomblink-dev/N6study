@@ -184,12 +184,19 @@ SECTIONS
   } >RAM
 
   /* Remove information from the compiler libraries */
-  .psram (NOLOAD) :
+  .detector_frame 0x90600000 (NOLOAD) :
+  {
+    *(.detector_frame)
+  } >PSRAM
+
+  .psram ORIGIN(PSRAM) (NOLOAD) :
   {
     . = ALIGN(32);
     *(.psram)
     *(.psram.*)
   } >PSRAM
+
+  ASSERT(SIZEOF(.psram) <= 0x200000, "Camera and USB PSRAM overlap detector activations")
 
   /DISCARD/ :
   {

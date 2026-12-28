@@ -10,7 +10,8 @@ param(
 if (-not $Bundle) { $Bundle = Join-Path $ProjectRoot 'Build/bundle' }
 $Bundle = [IO.Path]::GetFullPath($Bundle)
 $manifest = Read-ValidatedBundle $Bundle
-$selected = @($manifest.images | Where-Object { $_.kind -ne 'FSBL' })
+$selected = @($manifest.images | Where-Object { $_.kind -eq 'DetectorWeights' })
+$selected += @($manifest.images | Where-Object { $_.kind -notin @('FSBL','DetectorWeights') })
 if ($IncludeFsbl) { $selected += @($manifest.images | Where-Object { $_.kind -eq 'FSBL' }) }
 foreach ($image in $selected) { Write-Host "$($image.kind): $($image.file) -> $($image.address), $($image.size) bytes" }
 if ($PlanOnly) { Write-Host 'Plan only: no target connection or writes.'; return }
